@@ -3,11 +3,12 @@
 </p>
 
 <p align="center">
-  <img alt="Versão 0.1.0" src="https://img.shields.io/badge/versão-0.1.0-7960d7?style=flat-square" />
+  <img alt="Versão 0.2.0" src="https://img.shields.io/badge/versão-0.2.0-7960d7?style=flat-square" />
   <img alt="Next.js 16" src="https://img.shields.io/badge/Next.js-16-202431?style=flat-square" />
   <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-strict-3178c6?style=flat-square" />
   <img alt="PostgreSQL" src="https://img.shields.io/badge/PostgreSQL-persistência-4169e1?style=flat-square" />
   <img alt="Licença MIT" src="https://img.shields.io/badge/licença-MIT-5caa88?style=flat-square" />
+  <a href="https://github.com/allyxzs/pricewatch/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/allyxzs/pricewatch/actions/workflows/ci.yml/badge.svg" /></a>
 </p>
 
 <p align="center"><strong>Preço mudou? Tudo bem.<br/>Chegou na sua meta? Aí sim, um aviso.</strong></p>
@@ -32,45 +33,56 @@ Uma redução de R$ 2.199 para R$ 2.099 não merece interromper o seu dia se a s
 
 ## A experiência
 
+<p align="center">
+  <img src="docs/assets/demo.gif" alt="Demonstração do PriceWatch: painel, histórico com estatísticas e detalhes do produto" width="100%" />
+</p>
+
 ### Um lugar para todas as suas próximas compras
 
 Lista de desejos, preço-alvo, melhor oferta válida e estados visuais: **meta atingida**, **quase lá**, **acompanhando**, **pausado** e **sem preço válido**.
 
-![Painel PriceWatch com lista de desejos, metas e comparação de lojas](docs/screenshots/dashboard.png)
+![Painel PriceWatch com lista de desejos, metas e comparação de lojas](docs/assets/dashboard.png)
 
 ### O contexto também importa
 
-Compare o histórico por loja, ajuste sua meta e pause o monitoramento quando quiser. O gráfico mostra a meta como uma linha de referência e permite selecionar 7, 30 ou 90 dias, limitado às 180 amostras mais recentes de cada oferta.
+Compare o histórico por loja, ajuste sua meta e pause o monitoramento quando quiser. O gráfico mostra a meta como linha de referência, marca o menor preço do período e permite selecionar 7, 30 ou 90 dias — amostras brutas dos últimos 7 dias e um fechamento diário até 90 dias. Abaixo dele, as estatísticas dizem o menor e o maior preço já vistos e a mediana do período: é contra a mediana observada, e não contra um “de” inflado, que você mede se a queda é real. Quando o preço atual empata ou bate todas as amostras, o card ganha o selo **Menor já visto**.
 
-![Detalhes de um produto, gráfico de preços e ofertas por loja](docs/screenshots/history.png)
+![Detalhes de um produto, gráfico de preços, estatísticas e ofertas por loja](docs/assets/history.png)
+
+<details>
+<summary><strong>Seus dados, com você: exportação em CSV e JSON</strong></summary>
+<br />
+<img src="docs/assets/preferencias.png" alt="Preferências com canais de alerta e exportação do histórico em CSV e backup em JSON" width="100%" />
+</details>
 
 <details>
 <summary><strong>Também cabe no celular</strong></summary>
 <br />
-<img src="docs/screenshots/mobile.png" alt="Painel responsivo do PriceWatch no celular" width="310" />
+<img src="docs/assets/mobile.png" alt="Painel responsivo do PriceWatch no celular" width="310" />
 </details>
 
 > As capturas são da aplicação executando de verdade em modo demonstração. Produtos, históricos e valores são fictícios; não são ofertas comerciais. As ilustrações dos produtos são vetores locais.
 
 ## O que entra nesta versão
 
-| Recurso                | Entrega em v0.1                                                                                                    |
+| Recurso                | Entrega                                                                                                            |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------ |
 | Lista de desejos       | Adicionar, editar meta, pausar, retomar e excluir produtos                                                         |
 | Cadastro por link      | Identificação experimental de nome, preço e disponibilidade via JSON-LD; nome manual quando a identificação falhar |
-| Busca por nome         | Busca e filtros **dentro da sua lista**, sem busca global em lojas                                                 |
+| Busca por nome         | Busca sem acento e filtros por estado **dentro da sua lista**, sem busca global em lojas                           |
 | Comparação entre lojas | Várias URLs vinculadas manualmente ao mesmo produto; até 8 ofertas por produto                                     |
 | Preço-alvo             | Valores em centavos e condição inclusiva: preço ≤ meta                                                             |
 | Produto + frete        | Considera o frete informado pelo usuário; frete desconhecido não qualifica                                         |
-| Histórico              | Cada coleta válida salva no PostgreSQL, mesmo sem alteração de preço                                               |
+| Histórico              | Cada coleta válida salva no PostgreSQL; gráfico de 7/30/90 dias e estatísticas (menor, maior, mediana)             |
+| Exportação             | Histórico em CSV pt-BR para planilha e backup completo em JSON, em **Preferências**                                |
 | Alertas                | Resend (e-mail), Telegram e painel com estado de entrega                                                           |
 | Antispam               | Um evento por período abaixo da meta e intervalo mínimo de 24h entre eventos                                       |
 | Modo silencioso        | Sempre ativo para preços acima da meta; canais podem ser desativados                                               |
 | Demonstração           | Dados locais, edição e simulação de queda; nenhum envio ou scraping                                                |
 | Acesso pessoal         | Senha do proprietário, sessão assinada, cookie HttpOnly, validação de origem                                       |
-| Qualidade              | Testes unitários, PostgreSQL real, fluxos de navegador e CI                                                        |
+| Qualidade              | 43 testes unitários, integração PostgreSQL, 5 fluxos de navegador e CI (`npm run verify`)                          |
 
-**Lojas aceitas pelo coletor experimental:** Amazon Brasil, Magazine Luiza, Mercado Livre e KaBuM!. O domínio aceito não garante que uma página exponha JSON-LD compatível. CAPTCHA, redirecionamentos, páginas com várias variantes e preços ambíguos resultam em erro explícito, nunca em um preço inventado. Não há contorno de proteções nem API oficial contratada nesta versão.
+**Lojas aceitas pelo coletor experimental:** Amazon Brasil, Magazine Luiza, Mercado Livre e KaBuM!. O domínio aceito não garante que uma página exponha JSON-LD compatível. CAPTCHA, redirecionamentos, páginas com várias variantes e preços ambíguos resultam em erro explícito, nunca em um preço inventado. Blocos JSON-LD idênticos repetidos são tratados como um produto só; `LimitedAvailability` e `OnlineOnly` contam como disponíveis, enquanto pré-venda e oferta só de loja física registram amostra sem qualificar para alerta. Links compartilhados com parâmetros de campanha (`utm_*`, `gclid`, `ref`…) são normalizados para não duplicar a oferta. Não há contorno de proteções nem API oficial contratada nesta versão.
 
 ## Experimente em minutos
 
@@ -139,7 +151,7 @@ npm run worker
 
 Entre com a senha do proprietário, cadastre uma URL direta e defina sua meta. **O cadastro não grava o preço de uma prévia como histórico:** a primeira amostra vem da próxima coleta do worker. Adicione outras lojas na tela de detalhes e confira se são o mesmo modelo, capacidade, cor e condição.
 
-O worker agenda coletas a cada 1–6 horas, conforme a configuração, e verifica a caixa de saída a cada minuto. Ele precisa permanecer em execução; a interface sozinha não monitora preços em segundo plano.
+O worker agenda coletas a cada 1–6 horas, conforme a configuração, coleta até 4 ofertas em paralelo por produto e verifica a caixa de saída a cada minuto. Ele precisa permanecer em execução; a interface sozinha não monitora preços em segundo plano.
 
 ### 4. Ative seus canais
 
@@ -159,6 +171,7 @@ Sem um canal ativado, o monitoramento e o histórico continuam funcionando, mas 
 | Todas as ofertas válidas voltam acima da meta      | Rearma o monitoramento para uma nova queda                          |
 | Nova queda antes de 24h                            | Aguarda; só avisa depois do intervalo, se ainda estiver na meta     |
 | Falha de coleta, indisponibilidade ou preço antigo | Não dispara nem rearma por inferência                               |
+| Cotação com data futura                            | Não conta como fresca; nunca dispara nem rearma                     |
 | Frete desconhecido com meta total                  | A oferta não participa da decisão                                   |
 | Produto pausado                                    | Não coleta nem dispara; cancela envio pendente antes de despachá-lo |
 
@@ -200,9 +213,7 @@ Leia [ARCHITECTURE.md](docs/ARCHITECTURE.md) para decisões de domínio e [OPERA
 ## Testes e desenvolvimento
 
 ```bash
-npm run typecheck
-npm test
-npm run build
+npm run verify # formatação, tipos, testes unitários e build
 ```
 
 Após `npm run build`, os testes de integração criam e removem schemas isolados em um banco de testes e executam a API compilada na porta 3101:
@@ -231,7 +242,8 @@ A CI executa formatação, tipos, testes unitários, integração com PostgreSQL
 - [ ] Busca global por nome e associação automática por GTIN/EAN.
 - [ ] Extração e cache de imagens reais dos produtos.
 - [ ] Frete calculado por CEP e atualização das condições de pagamento.
-- [ ] Menor preço histórico e análise de descontos artificialmente inflados.
+- [x] Menor preço histórico, mediana do período e selo de recorde de baixa (0.2.0).
+- [ ] Alertas por queda percentual vs. mediana, além da meta fixa.
 - [ ] Web Push e integração com WhatsApp Business.
 - [ ] Contas múltiplas, listas compartilháveis e extensão de navegador.
 - [ ] Ferramentas na interface para inspecionar e reprocessar falhas de entrega.

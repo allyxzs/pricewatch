@@ -25,7 +25,7 @@
 
 Todos os valores monetários usam inteiros em centavos. O preço-alvo é inclusivo. O frete é `null` quando desconhecido e `0` quando informado como grátis. O sistema nunca converte `null` em frete grátis para tomar uma decisão.
 
-Ofertas só participam da comparação se estiverem disponíveis, sem erro de coleta e com amostra de no máximo sete horas. Isso comporta a agenda máxima de seis horas com uma hora de margem. Não se usa uma oferta antiga como se fosse atual.
+Ofertas só participam da comparação se estiverem disponíveis, sem erro de coleta e com amostra de no máximo sete horas. Isso comporta a agenda máxima de seis horas com uma hora de margem. Não se usa uma oferta antiga como se fosse atual — nem uma cotação com data futura além de cinco minutos de tolerância de relógio, que nunca conta como fresca.
 
 A identidade entre URLs é confirmada pelo proprietário. Não há correspondência automática por nome, seller, GTIN ou SKU. O valor JSON-LD pode representar uma condição de pagamento específica; essa condição deve ser confirmada na loja. Frete informado é uma estimativa manual até a compra.
 
@@ -33,7 +33,7 @@ A identidade entre URLs é confirmada pelo proprietário. Não há correspondên
 
 O coletor aceita somente HTTPS, hostnames exatos e porta padrão. Resolve DNS, rejeita endereços privados/reservados e fixa o endereço verificado na conexão TLS, preservando a verificação de certificado pelo hostname. Redirecionamentos não são seguidos. Há limite de 15 segundos e 3 MB por resposta; a página não é executada em um navegador.
 
-É necessário encontrar exatamente um `Product` e um `Offer`, com preço positivo, moeda BRL e disponibilidade explícita. `AggregateOffer`, variantes ambíguas e recomendações adicionais são rejeitados. Essa escolha reduz cobertura para evitar falsos alertas.
+É necessário encontrar exatamente um `Product` e um `Offer` distintos, com preço positivo, moeda BRL e disponibilidade explícita; blocos idênticos repetidos contam uma vez. `AggregateOffer`, variantes ambíguas e recomendações adicionais são rejeitados. Essa escolha reduz cobertura para evitar falsos alertas. Disponibilidades schema.org são mapeadas explicitamente: `InStock`, `LimitedAvailability` e `OnlineOnly` são compráveis; `OutOfStock`, `SoldOut`, `Discontinued`, `PreOrder`, `BackOrder` e `InStoreOnly` registram amostra sem qualificar. Parâmetros de campanha conhecidos são removidos da URL antes de gravar, para o mesmo link compartilhado não duplicar a oferta.
 
 Falhas atualizam `offers.error`, sem fabricar um preço ou destruir o último histórico válido. Preços indisponíveis podem ser armazenados como amostras, mas não qualificam nem aparecem na série de ofertas disponíveis.
 
@@ -43,7 +43,9 @@ Falhas atualizam `offers.error`, sem fabricar um preço ou destruir o último hi
 
 O estado permanece travado enquanto houver qualquer oferta válida abaixo da meta. Só todas as ofertas válidas acima da meta permitem rearmar automaticamente. Uma coleta com falha não prova uma subida. Uma nova meta pode rearmar, mas o intervalo de 24h permanece.
 
-O worker executa um job por vez globalmente. A coleta de cada oferta é isolada: a falha de uma URL não impede salvar as demais. Uma lista inteira é verificada em sequência; listas grandes e sites lentos podem atrasar a agenda. O MVP limita a 100 produtos e 8 ofertas por produto.
+O worker executa um job por vez globalmente. A coleta de cada oferta é isolada: a falha de uma URL não impede salvar as demais. Dentro de um produto, até quatro ofertas são coletadas em paralelo, cada uma gravando na própria transação; produtos são avaliados em sequência. Listas grandes e sites lentos ainda podem atrasar a agenda. O limite é de 100 produtos e 8 ofertas por produto.
+
+O histórico servido à interface combina amostras brutas dos últimos sete dias com um fechamento diário (última amostra do dia) até 90 dias, com teto de 400 pontos por oferta. Todas as amostras continuam no PostgreSQL; estatísticas de menor/maior/mediana são calculadas sobre os pontos servidos, ignorando amostras indisponíveis, sem frete conhecido em modo total e com data futura.
 
 ## Entrega
 
@@ -55,7 +57,7 @@ Resend: até cinco tentativas com a mesma chave, intervalo de cinco minutos e ex
 
 ## Modelo de segurança
 
-A instalação tem **um proprietário**, sem tenant ou cadastro público. Cookies assinados duram sete dias, são HttpOnly e SameSite=Strict; `Secure` acompanha o HTTPS de `APP_URL`. Todas as mutações autenticadas exigem origem exata. O login limita globalmente a vinte tentativas a cada quinze minutos no banco, compatível com o escopo pessoal.
+A instalação tem **um proprietário**, sem tenant ou cadastro público. Cookies assinados duram sete dias, são HttpOnly e SameSite=Strict; `Secure` acompanha o HTTPS de `APP_URL`. Todas as mutações autenticadas exigem origem exata. O login limita globalmente a vinte tentativas a cada quinze minutos no banco, compatível com o escopo pessoal; um login bem-sucedido limpa a janela para o proprietário não se bloquear.
 
 Tokens de provedores e segredo de sessão ficam no ambiente. SQL usa parâmetros; entradas passam por Zod. As APIs limitam corpos a 16 KB. E-mails são texto simples, sem interpolação de HTML.
 

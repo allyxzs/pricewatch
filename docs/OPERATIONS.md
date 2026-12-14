@@ -42,21 +42,23 @@ Trocar `SESSION_SECRET` invalida todas as sessões. Trocar apenas `OWNER_PASSWOR
 
 ## Quando algo falha
 
-| Sintoma                        | Verificação                                                                 |
-| ------------------------------ | --------------------------------------------------------------------------- |
-| API retorna erro de banco      | `DATABASE_URL`, migração e conectividade                                    |
-| Produto fica aguardando coleta | Worker iniciado, Redis acessível e próximo ciclo da agenda                  |
-| Falha HTTP 403 ou CAPTCHA      | A página não permite a coleta atual; use outra oferta compatível            |
-| Página redireciona             | Cadastre a URL HTTPS final e completa, sem encurtadores                     |
-| JSON-LD ambíguo                | Use a página de uma variante; um adaptador específico pode ser necessário   |
-| Meta total sem preço válido    | Informe o frete da oferta, inclusive `0` quando grátis                      |
-| Oferta ficou antiga            | Verifique os erros do coletor; amostras de mais de 7h ficam inelegíveis     |
-| Login bloqueado                | Aguarde a janela de 15 minutos; o limite é global para a instalação pessoal |
-| Origem não autorizada          | Abra exatamente a origem configurada em `APP_URL`                           |
-| Alerta pendente                | Confirme canal, credenciais e execução do despachante                       |
-| Telegram “Conferir entrega”    | Confira a conversa e o estado no provedor; não duplique o envio cegamente   |
+| Sintoma                        | Verificação                                                                         |
+| ------------------------------ | ----------------------------------------------------------------------------------- |
+| API retorna erro de banco      | `DATABASE_URL`, migração e conectividade                                            |
+| Produto fica aguardando coleta | Worker iniciado, Redis acessível e próximo ciclo da agenda                          |
+| Falha HTTP 403 ou CAPTCHA      | A página não permite a coleta atual; use outra oferta compatível                    |
+| Página redireciona             | Cadastre a URL HTTPS final e completa, sem encurtadores                             |
+| JSON-LD ambíguo                | Use a página de uma variante; um adaptador específico pode ser necessário           |
+| Meta total sem preço válido    | Informe o frete da oferta, inclusive `0` quando grátis                              |
+| Oferta ficou antiga            | Verifique os erros do coletor; amostras de mais de 7h ficam inelegíveis             |
+| Login bloqueado                | Aguarde a janela de 15 minutos; o limite é global e um login correto limpa a janela |
+| Origem não autorizada          | Abra exatamente a origem configurada em `APP_URL`                                   |
+| Alerta pendente                | Confirme canal, credenciais e execução do despachante                               |
+| Telegram “Conferir entrega”    | Confira a conversa e o estado no provedor; não duplique o envio cegamente           |
 
-O frete é informado manualmente no cadastro. Para corrigir o frete de uma oferta nesta versão, remova e adicione a URL novamente; isso remove o histórico daquela oferta. A edição de frete sem perder histórico é uma melhoria futura.
+O frete é informado manualmente no cadastro (`0` ou `0,00` significa frete grátis). Para corrigir o frete de uma oferta nesta versão, remova e adicione a URL novamente; isso remove o histórico daquela oferta. A edição de frete sem perder histórico é uma melhoria futura.
+
+Em **Preferências**, o histórico pode ser exportado em CSV pt-BR (uma linha por amostra) e o estado completo em JSON (`pricewatch-backup` v1). A exportação reflete os pontos servidos à interface: amostras brutas de sete dias e fechamentos diários até 90 dias; o banco guarda todas as amostras.
 
 ## Caixa de saída
 
