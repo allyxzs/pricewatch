@@ -14,6 +14,22 @@ const STORES: Record<string, string> = {
   'kabum.com.br': 'KaBuM!',
   'www.kabum.com.br': 'KaBuM!',
 };
+const TRACKING_PARAMS = new Set([
+  'gclid',
+  'fbclid',
+  'msclkid',
+  'ref',
+  'ref_',
+  'tag',
+  'ascsubtag',
+  'linkcode',
+  'creative',
+  'camp',
+  'mc_cid',
+  'mc_eid',
+  'igshid',
+  '_ga',
+]);
 export function validateUrl(input: string) {
   let url: URL;
   try {
@@ -33,6 +49,12 @@ export function validateUrl(input: string) {
       'Use um link HTTPS completo da Amazon Brasil, Magalu, Mercado Livre ou KaBuM!.',
     );
   url.hash = '';
+  // The same product shared with campaign parameters is the same offer.
+  // Strip only well-known tracking keys; anything that could identify a
+  // variant (sku, seller, ...) is preserved.
+  for (const key of [...url.searchParams.keys()])
+    if (TRACKING_PARAMS.has(key.toLowerCase()) || key.toLowerCase().startsWith('utm_'))
+      url.searchParams.delete(key);
   return { url, store: STORES[url.hostname] };
 }
 export function publicAddress(address: string) {
@@ -56,7 +78,7 @@ async function html(input: string): Promise<string> {
         method: 'GET',
         agent: false,
         headers: {
-          'User-Agent': 'PriceWatch/0.1 (+personal price monitoring)',
+          'User-Agent': 'PriceWatch/0.2 (+personal price monitoring)',
           Accept: 'text/html',
           'Accept-Encoding': 'identity',
         },
@@ -123,11 +145,16 @@ export function parseProduct(source: string) {
       /* An unrelated malformed block cannot create a quote. */
     }
   });
-  // Reject ambiguous pages: never use a recommendation, aggregate minimum or a variant's price.
-  if (products.length !== 1)
+  // Pages often repeat the very same JSON-LD block; identical repeats are
+  // one product, not ambiguity. Reject genuinely ambiguous pages: never use
+  // a recommendation, aggregate minimum or a variant's price.
+  const unique = [...new Map(products.map((item) => [JSON.stringify(item), item])).values()];
+  if (unique.length !== 1)
     throw new Error('Não foi possível identificar um único produto no JSON-LD desta página.');
-  const product = products[0];
-  const offers = objects(product.offers);
+  const product = unique[0];
+  const offers = [
+    ...new Map(objects(product.offers).map((item) => [JSON.stringify(item), item])).values(),
+  ];
   if (offers.length !== 1 || !isType(offers[0]['@type'], 'Offer'))
     throw new Error(
       'Oferta ambígua ou sem preço individual. Cadastre um link direto de uma variante.',
@@ -142,11 +169,22 @@ export function parseProduct(source: string) {
   const availability = String(o.availability || '')
     .split('/')
     .pop();
-  if (!['InStock', 'OutOfStock', 'SoldOut', 'Discontinued'].includes(availability || ''))
+  // Schema.org availability values mapped to "can buy online now". A
+  // pre-order or a store-only offer records a sample but never qualifies.
+  const AVAILABLE = ['InStock', 'LimitedAvailability', 'OnlineOnly'];
+  const UNAVAILABLE = [
+    'OutOfStock',
+    'SoldOut',
+    'Discontinued',
+    'PreOrder',
+    'BackOrder',
+    'InStoreOnly',
+  ];
+  if (![...AVAILABLE, ...UNAVAILABLE].includes(availability || ''))
     throw new Error('Disponibilidade desconhecida.');
   const name = String(product.name || '').trim();
   if (name.length < 2 || name.length > 180) throw new Error('Nome do produto inválido.');
-  return { name, price, available: availability === 'InStock' };
+  return { name, price, available: AVAILABLE.includes(availability || '') };
 }
 export async function collect(url: string) {
   return { ...parseProduct(await html(url)), store: validateUrl(url).store };

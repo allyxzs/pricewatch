@@ -1,8 +1,8 @@
 {
   "name": "pricewatch",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
-  "description": "Seu pre\u00e7o. Seu momento. Monitor de pre\u00e7os sem spam.",
+  "description": "Seu preço. Seu momento. Monitor de preços sem spam.",
   "engines": {
     "node": ">=22.0.0"
   },
@@ -17,7 +17,8 @@
     "db:migrate": "node --env-file=.env.local --import tsx scripts/migrate.ts",
     "worker": "node --env-file=.env.local --import tsx worker/index.ts",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "verify": "npm run format:check && npm run typecheck && npm test && npm run build"
   },
   "dependencies": {
     "@radix-ui/react-dialog": "^1.1.15",

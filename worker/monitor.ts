@@ -3,6 +3,9 @@ import { db, transaction } from '../lib/server/db';
 import { collect } from '../lib/server/collector';
 import { readProducts, readSettings } from '../lib/server/repository';
 import { alertDecision } from '../lib/rules';
+import { mapPool } from './pool';
+/** Parallel store fetches per product; each offer still writes in its own transaction. */
+export const COLLECT_CONCURRENCY = 4;
 export async function evaluateProduct(id: string) {
   await transaction(async (c) => {
     const {
@@ -52,7 +55,7 @@ export async function scan() {
     const { rows: offers } = await db().query('SELECT id,url FROM offers WHERE product_id=$1', [
       product.id,
     ]);
-    for (const offer of offers) {
+    await mapPool(offers, COLLECT_CONCURRENCY, async (offer) => {
       try {
         const quote = await collect(offer.url);
         await transaction(async (c) => {
@@ -73,12 +76,13 @@ export async function scan() {
           );
         });
       } catch (e) {
-        await db().query('UPDATE offers SET error=$2 WHERE id=$1', [
-          offer.id,
-          e instanceof Error ? e.message.slice(0, 300) : 'Falha na coleta.',
-        ]);
+        // Do not stamp a collection error on a product paused mid-scan.
+        await db().query(
+          'UPDATE offers SET error=$2 WHERE id=$1 AND EXISTS (SELECT 1 FROM products WHERE id=$3 AND paused=false)',
+          [offer.id, e instanceof Error ? e.message.slice(0, 300) : 'Falha na coleta.', product.id],
+        );
       }
-    }
+    });
     await evaluateProduct(product.id);
   }
 }

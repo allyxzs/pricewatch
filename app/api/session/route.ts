@@ -1,5 +1,13 @@
 import { cookies } from 'next/headers';
-import { isDemo, checkOrigin, equal, token, limitedLogin, HttpError } from '@/lib/server/auth';
+import {
+  isDemo,
+  checkOrigin,
+  equal,
+  token,
+  limitedLogin,
+  clearLoginLimit,
+  HttpError,
+} from '@/lib/server/auth';
 import { body, failure } from '@/lib/server/http';
 export async function POST(r: Request) {
   try {
@@ -12,6 +20,7 @@ export async function POST(r: Request) {
       throw new HttpError(503, 'Configure uma senha de pelo menos 16 caracteres.');
     if (typeof data?.password !== 'string' || !equal(data.password, password))
       throw new HttpError(401, 'Senha incorreta.');
+    await clearLoginLimit();
     (await cookies()).set('pw_session', token(), {
       httpOnly: true,
       secure: new URL(process.env.APP_URL || 'http://localhost:3000').protocol === 'https:',

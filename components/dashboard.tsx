@@ -31,6 +31,7 @@ import {
   X,
   ChartNoAxesCombined,
   Menu,
+  Download,
   Link as LinkIcon,
 } from 'lucide-react';
 import { demoState } from '@/lib/demo';
@@ -38,6 +39,9 @@ import { alertDecision } from '@/lib/rules';
 import {
   money,
   cents,
+  shippingCents,
+  normalizeText,
+  historyStats,
   bestOffer,
   cost,
   status,
@@ -46,6 +50,7 @@ import {
   type Product,
   type Settings,
 } from '@/lib/model';
+import { historyCsv, backupJson } from '@/lib/export';
 import Modal from './dialog';
 import Chart from './chart';
 import ProductArt from './product-art';
@@ -72,6 +77,14 @@ function dateTime(at: string) {
     hour: '2-digit',
     minute: '2-digit',
   });
+}
+function download(filename: string, content: string, type: string) {
+  const url = URL.createObjectURL(new Blob([content], { type }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(url);
 }
 export default function Dashboard({ demo }: { demo: boolean }) {
   const [state, setState] = useState<State>(empty),
@@ -192,19 +205,27 @@ export default function Dashboard({ demo }: { demo: boolean }) {
     const o = bestOffer(p);
     return sum + (o && !p.paused ? Math.max(0, p.target - cost(o, p.includeShipping)!) : 0);
   }, 0);
+  const gapToTarget = (p: Product) => {
+    const offer = bestOffer(p);
+    return offer ? cost(offer, p.includeShipping)! / p.target : Infinity;
+  };
+  const dropVsMedian = (p: Product) => historyStats(p)?.belowMedianPct ?? -Infinity;
   const products = state.products
     .filter(
       (p) =>
-        p.name.toLowerCase().includes(search.toLowerCase()) &&
+        normalizeText(p.name).includes(normalizeText(search)) &&
         (filter === 'all' || status(p) === filter),
     )
     .sort((a, b) =>
       sort === 'name'
-        ? a.name.localeCompare(b.name)
+        ? a.name.localeCompare(b.name, 'pt-BR')
         : sort === 'price'
-          ? (bestOffer(a) ? cost(bestOffer(a)!, a.includeShipping)! : Infinity) -
-            (bestOffer(b) ? cost(bestOffer(b)!, b.includeShipping)! : Infinity)
-          : 0,
+          ? gapToTarget(a) * a.target - gapToTarget(b) * b.target
+          : sort === 'near'
+            ? gapToTarget(a) - gapToTarget(b)
+            : sort === 'drop'
+              ? dropVsMedian(b) - dropVsMedian(a)
+              : 0,
     );
   const current = state.products.find((p) => p.id === selected);
   const nav = (next: typeof view) => {
@@ -572,6 +593,8 @@ export default function Dashboard({ demo }: { demo: boolean }) {
                           ['all', 'Todos'],
                           ['hit', 'Meta atingida'],
                           ['near', 'Quase lá'],
+                          ['above', 'Acompanhando'],
+                          ['unknown', 'Sem preço'],
                           ['paused', 'Pausados'],
                         ].map(([id, label]) => (
                           <button
@@ -602,6 +625,8 @@ export default function Dashboard({ demo }: { demo: boolean }) {
                           <option value="default">Mais recentes</option>
                           <option value="name">Nome A–Z</option>
                           <option value="price">Menor preço</option>
+                          <option value="near">Mais perto da meta</option>
+                          <option value="drop">Maior queda vs. mediana</option>
                         </select>
                       </div>
                     </div>
@@ -657,6 +682,7 @@ export default function Dashboard({ demo }: { demo: boolean }) {
                           </button>
                         </div>
                         <Chart product={p} />
+                        <StatsLine product={p} />
                       </section>
                     ))
                   ) : (
@@ -797,6 +823,12 @@ export default function Dashboard({ demo }: { demo: boolean }) {
         <Preferences
           demo={demo}
           settings={state.settings}
+          onExportCsv={() =>
+            download('pricewatch-historico.csv', historyCsv(state), 'text/csv;charset=utf-8')
+          }
+          onExportJson={() =>
+            download('pricewatch-backup.json', backupJson(state), 'application/json')
+          }
           onClose={() => setModal(null)}
           onSave={async (settings) => {
             if (demo) setState((s) => ({ ...s, settings }));
@@ -905,6 +937,69 @@ function Stat({
     </div>
   );
 }
+function StatsLine({ product: p }: { product: Product }) {
+  const stats = historyStats(p);
+  if (!stats) return null;
+  return (
+    <p className="stats-line">
+      Menor registrado <strong>{money(stats.min)}</strong> · mediana{' '}
+      <strong>{money(stats.median)}</strong> · maior <strong>{money(stats.max)}</strong> ·{' '}
+      {stats.samples} {stats.samples === 1 ? 'amostra' : 'amostras'}
+      {stats.belowMedianPct !== null && stats.belowMedianPct > 0.5 && (
+        <>
+          {' '}
+          · atual <strong>{stats.belowMedianPct.toFixed(0)}% abaixo da mediana</strong>
+        </>
+      )}
+      {stats.recordLow && <> · é o menor preço já visto</>}
+    </p>
+  );
+}
+function StatsPanel({ product: p }: { product: Product }) {
+  const stats = historyStats(p);
+  if (!stats)
+    return (
+      <div className="stats-panel empty">
+        As estatísticas aparecem após a primeira coleta válida.
+      </div>
+    );
+  return (
+    <div className="stats-panel" aria-label="Estatísticas do histórico">
+      <div>
+        <span>Menor já visto</span>
+        <strong>{money(stats.min)}</strong>
+        <small>{dateTime(stats.minAt)}</small>
+      </div>
+      <div>
+        <span>Mediana do período</span>
+        <strong>{money(stats.median)}</strong>
+        <small>
+          {stats.belowMedianPct === null
+            ? 'sem preço atual válido'
+            : stats.belowMedianPct >= 0
+              ? `atual ${stats.belowMedianPct.toFixed(0)}% abaixo`
+              : `atual ${Math.abs(stats.belowMedianPct).toFixed(0)}% acima`}
+        </small>
+      </div>
+      <div>
+        <span>Maior já visto</span>
+        <strong>{money(stats.max)}</strong>
+        <small>
+          {stats.samples} {stats.samples === 1 ? 'amostra' : 'amostras'}
+        </small>
+      </div>
+      <div>
+        <span>Leitura honesta</span>
+        <strong>{stats.recordLow ? 'Recorde de baixa' : 'Sem recorde'}</strong>
+        <small>
+          {stats.recordLow
+            ? 'nunca esteve tão barato nas amostras'
+            : 'compare com a mediana, não com o “de”'}
+        </small>
+      </div>
+    </div>
+  );
+}
 function ProductCard({ product: p, onOpen }: { product: Product; onOpen: () => void }) {
   const s = status(p),
     o = bestOffer(p),
@@ -917,6 +1012,11 @@ function ProductCard({ product: p, onOpen }: { product: Product; onOpen: () => v
           {s === 'hit' ? <Check size={12} /> : s === 'near' ? <Activity size={12} /> : null}
           {statusLabels[s]}
         </span>
+        {historyStats(p)?.recordLow && s !== 'paused' && (
+          <span className="badge record-low">
+            <TrendingDown size={12} /> Menor já visto
+          </span>
+        )}
         <span className="card-heart">
           <Heart size={17} />
         </span>
@@ -941,7 +1041,7 @@ function ProductCard({ product: p, onOpen }: { product: Product; onOpen: () => v
           {delta < 0 && (
             <span>
               <ArrowDownRight size={13} />
-              {Math.abs((delta / p.target) * 100).toFixed(0)}% da meta
+              {Math.abs((delta / p.target) * 100).toFixed(0)}% abaixo da meta
             </span>
           )}
         </div>
@@ -979,7 +1079,7 @@ function ProductCard({ product: p, onOpen }: { product: Product; onOpen: () => v
                   : 'Sem preço válido'}
           </span>
           <span className="store-count">
-            {p.offers.length} lojas
+            {p.offers.length} {p.offers.length === 1 ? 'loja' : 'lojas'}
             <ChevronRight size={13} />
           </span>
         </div>
@@ -1037,7 +1137,7 @@ function AddProduct({
         url,
         target: cents(target),
         includeShipping: total,
-        shipping: shipping === '' ? null : shipping === '0' ? 0 : cents(shipping),
+        shipping: shipping.trim() === '' ? null : shippingCents(shipping),
         demoPrice: demo ? cents(price) : 0,
       });
     } catch (e) {
@@ -1143,7 +1243,9 @@ function AddProduct({
               onChange={(e) => setShipping(e.target.value)}
             />
           </div>
-          <small>Informe 0 para frete grátis. O frete não é calculado por CEP nesta versão.</small>
+          <small>
+            Informe 0 ou 0,00 para frete grátis. O frete não é calculado por CEP nesta versão.
+          </small>
         </label>
         <label className="checkbox-row">
           <input type="checkbox" checked={total} onChange={(e) => setTotal(e.target.checked)} />
@@ -1171,11 +1273,15 @@ function Preferences({
   settings,
   onClose,
   onSave,
+  onExportCsv,
+  onExportJson,
 }: {
   demo: boolean;
   settings: Settings;
   onClose: () => void;
   onSave: (s: Settings) => Promise<void>;
+  onExportCsv: () => void;
+  onExportJson: () => void;
 }) {
   const [s, setS] = useState(settings),
     [busy, setBusy] = useState(false),
@@ -1259,6 +1365,18 @@ function Preferences({
             </p>
           </div>
           <ShieldCheck size={22} />
+        </div>
+        <div className="export-row">
+          <span>
+            <strong>Seus dados, com você.</strong>
+            <small>Histórico em CSV para planilha ou backup completo em JSON.</small>
+          </span>
+          <button type="button" className="btn secondary" onClick={onExportCsv}>
+            <Download size={15} /> CSV
+          </button>
+          <button type="button" className="btn secondary" onClick={onExportJson}>
+            <Download size={15} /> JSON
+          </button>
         </div>
         <div className="modal-actions">
           <button type="button" className="btn secondary" onClick={onClose}>
@@ -1357,6 +1475,7 @@ function ProductDetails({
         </select>
       </div>
       <Chart product={p} days={days} />
+      <StatsPanel product={p} />
       <div className="detail-target">
         <form
           onSubmit={(e) => {
@@ -1449,7 +1568,7 @@ function ProductDetails({
           onSubmit={(e) => {
             e.preventDefault();
             void local(async () => {
-              await onOffer(url, shipping === '' ? null : shipping === '0' ? 0 : cents(shipping));
+              await onOffer(url, shipping.trim() === '' ? null : shippingCents(shipping));
               setAdd(false);
               setUrl('');
               setShipping('');

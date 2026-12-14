@@ -17,7 +17,9 @@ export function token(now = Date.now()) {
   return `${exp}.${createHmac('sha256', secret()).update(exp).digest('hex')}`;
 }
 export function validToken(value: string, now = Date.now()) {
-  const [exp, sig] = value.split('.');
+  const parts = value.split('.');
+  if (parts.length !== 2) return false;
+  const [exp, sig] = parts;
   if (!/^\d{13}$/.test(exp || '') || !sig || Number(exp) <= now || Number(exp) > now + 7 * 86400000)
     return false;
   return equal(sig, createHmac('sha256', secret()).update(exp).digest('hex'));
@@ -45,4 +47,9 @@ export async function limitedLogin() {
     `INSERT INTO login_limit(id,started_at,attempts) VALUES(1,now(),1) ON CONFLICT(id) DO UPDATE SET attempts=CASE WHEN login_limit.started_at<now()-interval '15 minutes' THEN 1 ELSE login_limit.attempts+1 END, started_at=CASE WHEN login_limit.started_at<now()-interval '15 minutes' THEN now() ELSE login_limit.started_at END RETURNING attempts`,
   );
   if (rows[0].attempts > 20) throw new HttpError(429, 'Muitas tentativas. Aguarde 15 minutos.');
+}
+
+/** A successful login clears the attempt window so the owner is not locked out by their own logins. */
+export async function clearLoginLimit() {
+  await db().query('DELETE FROM login_limit WHERE id=1');
 }

@@ -1,6 +1,17 @@
 import { db, transaction } from '../lib/server/db';
 import { readProducts, readSettings } from '../lib/server/repository';
 import { bestOffer, cost, money } from '../lib/model';
+/** Total delivery attempts per event, including the first one. */
+export const MAX_DELIVERY_ATTEMPTS = 5;
+/**
+ * State after a failed send. `attempts` counts attempts already made before
+ * this one (the row is claimed with attempts+1). Telegram has no idempotency
+ * key, so any failure is uncertain and never retried automatically.
+ */
+export function deliveryStateAfterFailure(channel: string, attempts: number) {
+  if (channel === 'telegram') return 'uncertain';
+  return attempts + 1 >= MAX_DELIVERY_ATTEMPTS ? 'failed' : 'pending';
+}
 function configured(channel: string) {
   return channel === 'email'
     ? !!(process.env.RESEND_API_KEY && process.env.RESEND_FROM)
@@ -95,7 +106,7 @@ export async function dispatch() {
       );
     } catch {
       // Email retries use the same key inside Resend's 24-hour idempotency window.
-      const state = n.channel === 'telegram' ? 'uncertain' : n.attempts >= 4 ? 'failed' : 'pending';
+      const state = deliveryStateAfterFailure(n.channel, n.attempts);
       await db().query(
         "UPDATE notifications SET status=$2,error='Falha na entrega. Verifique o provedor.',next_attempt_at=now()+interval '5 minutes' WHERE id=$1",
         [n.id, state],

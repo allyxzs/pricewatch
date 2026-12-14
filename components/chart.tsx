@@ -1,17 +1,20 @@
 'use client';
-import { money, type Product, cost } from '@/lib/model';
+import { money, type Product, cost, CLOCK_SKEW_MS } from '@/lib/model';
 export default function Chart({ product, days = 30 }: { product: Product; days?: number }) {
   const now = Date.now();
   const colors = ['#7960d7', '#3da792', '#dc9e42', '#668dc9'];
-  const series = product.offers.map((o) => ({
-    store: o.store,
-    samples: o.history.filter(
-      (s) =>
-        Date.parse(s.at) >= now - days * 86400000 &&
-        s.available &&
-        cost(s, product.includeShipping) !== null,
-    ),
-  }));
+  const series = product.offers
+    .map((o) => ({
+      store: o.store,
+      samples: o.history.filter(
+        (s) =>
+          Date.parse(s.at) >= now - days * 86400000 &&
+          Date.parse(s.at) <= now + CLOCK_SKEW_MS &&
+          s.available &&
+          cost(s, product.includeShipping) !== null,
+      ),
+    }))
+    .filter((s) => s.samples.length > 0);
   const values = series.flatMap((s) => s.samples.map((v) => cost(v, product.includeShipping)!));
   if (!values.length)
     return <div className="empty-chart">O histórico aparecerá após a primeira coleta válida.</div>;
@@ -78,6 +81,38 @@ export default function Chart({ product, days = 30 }: { product: Product; days?:
             )}
           </g>
         ))}
+        {(() => {
+          const lowest = series
+            .flatMap((s) => s.samples)
+            .reduce((best, sample) =>
+              cost(sample, product.includeShipping)! < cost(best, product.includeShipping)!
+                ? sample
+                : best,
+            );
+          const value = cost(lowest, product.includeShipping)!;
+          return (
+            <g>
+              <circle
+                cx={x(lowest.at)}
+                cy={y(value)}
+                r="5"
+                fill="#fff"
+                stroke="#32866b"
+                strokeWidth="2.5"
+              />
+              <text
+                x={Math.min(Math.max(x(lowest.at), 110), 730)}
+                y={y(value) + 18}
+                textAnchor="middle"
+                fill="#32866b"
+                fontSize="11"
+                fontWeight="600"
+              >
+                menor: {money(value)}
+              </text>
+            </g>
+          );
+        })()}
         {[0, 1, 2, 3, 4].map((i) => (
           <text
             key={i}
