@@ -151,3 +151,24 @@ test('deletion cascades offers, samples and outbox', async () => {
       0,
     );
 });
+test('history covers 90 days with daily closing samples beyond a week', async () => {
+  const { oid } = await seed();
+  await db().query(
+    `INSERT INTO price_samples(offer_id,price,shipping,available,collected_at)
+     SELECT $1, 10000, 0, true, t
+     FROM generate_series(now() - interval '89 days', now(), interval '1 hour') AS t`,
+    [oid],
+  );
+  await db().query(
+    "INSERT INTO price_samples(offer_id,price,available,collected_at) VALUES($1,1,true,now()+interval '2 days')",
+    [oid],
+  );
+  const history = (await readState()).products[0].offers[0].history;
+  assert.ok(history.length <= 400, `expected a bounded history, got ${history.length}`);
+  const spanDays = (Date.parse(history.at(-1)!.at) - Date.parse(history[0].at)) / 86400000;
+  assert.ok(spanDays > 80, `expected ~90 days of history, got ${spanDays.toFixed(1)}`);
+  assert.ok(
+    history.every((sample) => sample.price !== 1),
+    'future sample must be excluded',
+  );
+});

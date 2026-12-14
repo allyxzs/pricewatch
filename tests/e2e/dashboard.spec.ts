@@ -60,3 +60,18 @@ test('mobile navigation and overflow', async ({ page }) => {
   await page.getByRole('button', { name: 'Histórico de preços', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Cada preço conta uma história.' })).toBeVisible();
 });
+test('accent-insensitive search, history stats and export options', async ({ page }) => {
+  await page.goto('/');
+  await page.getByLabel('Buscar na sua lista').fill('nespresso');
+  await expect(page.locator('.product-card')).toHaveCount(1);
+  await page.getByLabel('Buscar na sua lista').fill('cafe');
+  await expect(page.locator('.product-card')).toHaveCount(0);
+  await page.getByLabel('Buscar na sua lista').fill('');
+  await page.locator('.product-card').first().click();
+  await expect(page.getByLabel('Estatísticas do histórico')).toContainText('Menor já visto');
+  await expect(page.getByLabel('Estatísticas do histórico')).toContainText('Mediana do período');
+  await page.getByRole('button', { name: 'Fechar', exact: true }).click();
+  await page.getByRole('button', { name: 'Preferências', exact: true }).click();
+  await expect(page.getByRole('button', { name: /CSV/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /JSON/ })).toBeVisible();
+});

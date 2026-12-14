@@ -47,8 +47,52 @@ test('rejects aggregate minima and ambiguous recommendations', () => {
       }),
     ),
   );
-  assert.throws(() => parseProduct(html([product, product])));
-  assert.throws(() => parseProduct(html({ ...product, offers: [offer, offer] })));
+  assert.throws(() => parseProduct(html([product, { ...product, name: 'Recomendado' }])));
+  assert.throws(() =>
+    parseProduct(html({ ...product, offers: [offer, { ...offer, price: '999.90' }] })),
+  );
+});
+test('identical repeated JSON-LD blocks are one product, not ambiguity', () => {
+  assert.equal(parseProduct(html(product) + html(product)).price, 199990);
+  assert.equal(parseProduct(html({ ...product, offers: [offer, offer] })).price, 199990);
+  const other = { ...product, name: 'Outro produto' };
+  assert.throws(() => parseProduct(html(product) + html(other)));
+});
+test('schema.org availability variants map to buyable or not', () => {
+  for (const [availability, expected] of [
+    ['LimitedAvailability', true],
+    ['OnlineOnly', true],
+    ['PreOrder', false],
+    ['BackOrder', false],
+    ['InStoreOnly', false],
+    ['SoldOut', false],
+  ] as const)
+    assert.equal(
+      parseProduct(
+        html({
+          ...product,
+          offers: { ...offer, availability: 'https://schema.org/' + availability },
+        }),
+      ).available,
+      expected,
+      availability,
+    );
+  assert.throws(() =>
+    parseProduct(html({ ...product, offers: { ...offer, availability: 'Maybe' } })),
+  );
+});
+test('tracking parameters do not duplicate an offer', () => {
+  const clean = validateUrl('https://www.amazon.com.br/dp/TEST').url.toString();
+  assert.equal(
+    validateUrl(
+      'https://www.amazon.com.br/dp/TEST?utm_source=share&gclid=abc&ref=sr_1&tag=aff-20',
+    ).url.toString(),
+    clean,
+  );
+  // Variant-identifying parameters are preserved.
+  assert.ok(
+    validateUrl('https://www.amazon.com.br/dp/TEST?sku=blue').url.search.includes('sku=blue'),
+  );
 });
 test('blocked page creates no fake quote', () =>
   assert.throws(() => parseProduct('<html>Confirme que você é humano</html>')));

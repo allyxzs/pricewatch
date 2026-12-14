@@ -10,6 +10,7 @@ test('signed session expires and cannot be modified', () => {
   assert.equal(validToken(value, now + 7 * 86400000 + 1), false);
   assert.equal(validToken(value + 'x', now), false);
   assert.equal(validToken('junk', now), false);
+  assert.equal(validToken(value + '.extra', now), false);
 });
 test('writes require the configured origin', () => {
   assert.throws(() =>
